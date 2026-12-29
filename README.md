@@ -1,46 +1,51 @@
-# Adblock Filter Web
+# Horizon
 
-A SvelteKit application that manages DNS records and publishes them as AdGuard filter rules. Records are stored in a Cloudflare D1 database and can be consumed by AdGuard Home for DNS rewrites.
-
-## Motivation
-
-AdGuard Home does not forward SOA lookups to upstream resolvers. ACME clients need SOA responses during certificate issuance, so DNS rewrites alone break automation. By serving DNS records as an AdGuard filter, this project answers those lookups directly and allows ACME clients to validate domains. The same filter lists can be reused on multiple AGH instances without additional sync tooling.
+A split-horizon DNS & Unbound RPZ manager running on **Bunny Edge Scripting** (Deno) + **Bunny Database** (managed libSQL) with a self-hosted Hono + HTMX + Tabler UI. Publishes record sets and merged site views as **Unbound RPZ** zone files (`/rpz/*`) and **AdGuard Home** filter rules (`/filter/*`).
 
 ## Supported record types
 
-- `A`, `AAAA`, `CNAME`, `HTTPS`, `MX`, `PTR`, `SRV`, and `TXT`
+- `A`, `AAAA`, `CNAME`, `HTTPS`, `SVCB`, `MX`, `PTR`, `SRV`, `TXT`, `NXDOMAIN`, `REFUSED`
+- `HTTPS`/`SVCB` records support `alpn`, `port`, `ipv4hint`, `ipv6hint`, and `no-default-alpn`. Unbound RPZ output emits the full quoted `alpn="h2,h3"`, while AdGuard Home filter output emits only the first token for AGH compatibility.
 
-Records are emitted as `hostname$dnsrewrite=NOERROR;TYPE;VALUE`. `HTTPS` records may include `alpn`, `port` and `ipv4hint` parameters supported by AdGuard.
+## Endpoints
 
-### Limitations
+| Route                                                        | Auth                            | Description                        |
+| ------------------------------------------------------------ | ------------------------------- | ---------------------------------- |
+| `/`, `/ui/*`, `/api/*`                                       | Kanidm OIDC (`@hono/oidc-auth`) | Admin UI & JSON API                |
+| `/rpz.zone`, `/rpz/:slug.zone`, `/rpz/site/:slug.zone`       | `?token=<key>` (or OIDC cookie) | Unbound RPZ zone files             |
+| `/filter.txt`, `/filter/:slug.txt`, `/filter/site/:slug.txt` | `?token=<key>` (or OIDC cookie) | AdGuard Home filter rules (legacy) |
 
-- Only the record types above are supported. Queries for other types are blocked from reaching upstream resolvers.
-- SOA queries are always forwarded so certificate automation continues to work.
+All `/rpz*` and `/filter*` endpoints return `Content-Type: text/plain; charset=utf-8` and `Cache-Control: no-store`.
 
-## Database setup
+## Database setup (Bunny Database / libSQL)
 
-Migrations live in `drizzle/migrations`. To create the required tables, run:
+Migrations live in `drizzle/migrations`.
 
 ```bash
-pnpm dlx drizzle-kit generate
-wrangler d1 migrations apply agh-dns-records
+bunny db create --name horizon --primary DE --link --token --save-env
+bunny db migrations apply --dir drizzle/migrations
+```
+
+To migrate existing data from a Cloudflare D1 export:
+
+```bash
+tsx scripts/convert-d1-dump.ts d1-export.sql horizon-import.sql
+bunny db shell -e horizon-import.sql
 ```
 
 ## Development
 
-1. Copy `.env.example` to `.env` and adjust `DATABASE_URL` if needed.
+1. Copy `.env.example` to `.env` and set `BUNNY_DATABASE_URL`, `BUNNY_DATABASE_AUTH_TOKEN`, and `OIDC_*` variables (or `DEV_BYPASS_AUTH=true` for local UI testing without Kanidm).
 2. Install dependencies with `pnpm install`.
-3. Start the dev server with `pnpm run dev`.
+3. Run a local libSQL server (e.g., `turso dev --db-file local.db`) or point at a dev Bunny Database.
+4. Start the dev server with `pnpm run dev`.
 
-The filter list is available at `/filter.txt` when the server is running.
-
-## Build and deploy
-
-Create a production build and deploy to Cloudflare Workers:
+## Build & Deploy (Bunny Edge Scripting)
 
 ```bash
 pnpm run build
-wrangler deploy
+bunny scripts create horizon --type standalone --domain horizon.lochnair.net
+bunny scripts deploy dist/index.js
 ```
 
-Use `pnpm run preview` to preview the production build locally.
+Configure the linked Bunny Pull Zone with **Bypass Cache** (or caching disabled) so `?token=` queries, SOA serials, and OIDC sessions are never cached at the edge.
