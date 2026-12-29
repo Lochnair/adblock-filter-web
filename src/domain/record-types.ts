@@ -28,3 +28,9 @@ export const DNS_RR_TYPES = [
 ] as const;
 
 export type DNSRRType = (typeof DNS_RR_TYPES)[number];
+
+export interface RecordTuple {
+	name: string;
+	type: string;
+	value: string;
+}

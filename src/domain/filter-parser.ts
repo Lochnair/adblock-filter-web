@@ -24,15 +24,13 @@ export function parseFilterRules(text: string): ParseResult {
 
 		let parsed: ParsedRecord | null = null;
 
-		// ── Format 1: hostname$dnsrewrite=NOERROR;TYPE;VALUE ──────────────────
-		// e.g. example.com$dnsrewrite=NOERROR;A;1.2.3.4
+		// Format 1: hostname$dnsrewrite=NOERROR;TYPE;VALUE
 		let m = line.match(/^([^|][^$]*)?\$dnsrewrite=NOERROR;([^;]+);(.*)$/);
 		if (m) {
 			parsed = { name: m[1].trim(), type: m[2].trim(), value: m[3].trim() };
 		}
 
-		// ── Format 1b: ||hostname^$dnstype=TYPE,dnsrewrite=NOERROR;TYPE;VALUE ──
-		// e.g. ||example.com^$dnstype=A,dnsrewrite=NOERROR;A;1.2.3.4
+		// Format 1b: ||hostname^$dnstype=TYPE,dnsrewrite=NOERROR;TYPE;VALUE
 		if (!parsed) {
 			m = line.match(/^\|\|([^|^]+)\^\$dnstype=[^,]+,dnsrewrite=NOERROR;([^;]+);(.+)$/);
 			if (m) {
@@ -40,7 +38,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 2: ||hostname^$dnstype=TYPE,dnsrewrite=NOERROR;; (NODATA) ──
+		// Format 2: ||hostname^$dnstype=TYPE,dnsrewrite=NOERROR;; (NODATA)
 		if (!parsed) {
 			m = line.match(/^\|\|([^|^]+)\^\$dnstype=([^,]+),dnsrewrite=NOERROR;;$/);
 			if (m) {
@@ -48,7 +46,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 3: ||hostname^$dnstype=TYPE,dnsrewrite=REFUSED ─────────────
+		// Format 3: ||hostname^$dnstype=TYPE,dnsrewrite=REFUSED
 		if (!parsed) {
 			m = line.match(/^\|\|([^|^]+)\^\$dnstype=([^,]+),dnsrewrite=REFUSED$/);
 			if (m) {
@@ -56,7 +54,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 4: ||hostname^$dnstype=TYPE,dnsrewrite=NXDOMAIN;; ──────────
+		// Format 4: ||hostname^$dnstype=TYPE,dnsrewrite=NXDOMAIN;;
 		if (!parsed) {
 			m = line.match(/^\|\|([^|^]+)\^\$dnstype=([^,]+),dnsrewrite=NXDOMAIN;;$/);
 			if (m) {
@@ -64,7 +62,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 5: hostname$dnsrewrite=REFUSED ────────────────────────────
+		// Format 5: hostname$dnsrewrite=REFUSED
 		if (!parsed) {
 			m = line.match(/^([^|][^$]*)?\$dnsrewrite=REFUSED$/);
 			if (m) {
@@ -72,7 +70,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 6: hostname$dnsrewrite=NXDOMAIN;; ─────────────────────────
+		// Format 6: hostname$dnsrewrite=NXDOMAIN;;
 		if (!parsed) {
 			m = line.match(/^([^|][^$]*)?\$dnsrewrite=NXDOMAIN;;$/);
 			if (m) {
@@ -80,7 +78,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 7: ||hostname^ (simple block rule) ─────────────────────────
+		// Format 7: ||hostname^ (simple block rule)
 		if (!parsed) {
 			m = line.match(/^\|\|([^|^]+)\^$/);
 			if (m) {
@@ -88,7 +86,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 8: IP hostname (hosts file format) ─────────────────────────
+		// Format 8: IP hostname (hosts file format)
 		if (!parsed) {
 			m = line.match(/^(\S+)\s+(\S+)$/);
 			if (m) {
@@ -99,7 +97,7 @@ export function parseFilterRules(text: string): ParseResult {
 			}
 		}
 
-		// ── Format 9: hostname$dnsrewrite=IP (shorthand) ─────────────────────
+		// Format 9: hostname$dnsrewrite=IP (shorthand)
 		if (!parsed) {
 			m = line.match(/^([^|][^$]*)?\$dnsrewrite=(\S+)$/);
 			if (m) {

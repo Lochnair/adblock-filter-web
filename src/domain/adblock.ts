@@ -1,12 +1,32 @@
 import type { InferSelectModel } from 'drizzle-orm';
-import { dnsRecords } from './db/schema';
-import { DNS_RR_TYPES } from '$lib/record-types';
+import type { records as recordsTable } from '../db/schema';
+import { DNS_RR_TYPES, type RecordTuple } from './record-types';
 
-export type DNSRecord = InferSelectModel<typeof dnsRecords>;
+export type DNSRecord = InferSelectModel<typeof recordsTable>;
 
 const DNS_RR_TYPES_SET = new Set<string>(DNS_RR_TYPES);
 
-export function toFilter(record: DNSRecord): string {
+function formatValueForAGH(type: string, value: string): string {
+	if (type !== 'HTTPS' && type !== 'SVCB') {
+		return value;
+	}
+	// AGH dnsrewrite only supports a single alpn token (not comma-separated alpn=h2,h3)
+	return value
+		.trim()
+		.split(/\s+/)
+		.map((part) => {
+			if (!part.startsWith('alpn=')) return part;
+			let raw = part.slice(5);
+			if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+				raw = raw.slice(1, -1);
+			}
+			const firstToken = raw.split(',')[0] ?? raw;
+			return `alpn=${firstToken}`;
+		})
+		.join(' ');
+}
+
+export function toFilter(record: RecordTuple): string {
 	if (record.type === 'REFUSED') {
 		return record.value
 			? `||${record.name}^$dnstype=${record.value},dnsrewrite=REFUSED`
@@ -21,11 +41,12 @@ export function toFilter(record: DNSRecord): string {
 	if (!record.value) {
 		return `||${record.name}^$dnstype=${record.type},dnsrewrite=NOERROR;;`;
 	}
-	return `${record.name}$dnsrewrite=NOERROR;${record.type};${record.value}`;
+	const formattedValue = formatValueForAGH(record.type, record.value);
+	return `${record.name}$dnsrewrite=NOERROR;${record.type};${formattedValue}`;
 }
 
-export function generateFilter(records: DNSRecord[]): string {
-	const groups = new Map<string, DNSRecord[]>();
+export function generateFilter(records: RecordTuple[]): string {
+	const groups = new Map<string, RecordTuple[]>();
 	for (const record of records) {
 		const arr = groups.get(record.name);
 		if (arr) arr.push(record);
@@ -34,14 +55,12 @@ export function generateFilter(records: DNSRecord[]): string {
 
 	const lines: string[] = [];
 
-	for (const [name, recs] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+	for (const [name, recs] of [...groups.entries()].sort((a, b) =>
+		a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+	)) {
 		for (const r of recs) {
 			lines.push(toFilter(r));
 		}
-		// Build the set of query types explicitly handled by records in this group.
-		// Both real-value and NODATA (empty-value) RR type records count — they all
-		// generate explicit dnsrewrite rules that intercept those query types.
-		// Scoped NXDOMAIN/REFUSED values also cover their target type.
 		const types = new Set<string>(recs.map((r) => r.type).filter((t) => DNS_RR_TYPES_SET.has(t)));
 		for (const r of recs) {
 			if ((r.type === 'NXDOMAIN' || r.type === 'REFUSED') && r.value) {
@@ -49,7 +68,6 @@ export function generateFilter(records: DNSRecord[]): string {
 			}
 		}
 		types.add('SOA');
-		// Only emit dnstype exclusion line when actual RR types are present (SOA alone doesn't count)
 		if (types.size > 1) {
 			const exclusions = Array.from(types)
 				.map((t) => `~${t}`)
