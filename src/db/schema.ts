@@ -1,16 +1,17 @@
 import { sqliteTable, integer, text, primaryKey } from 'drizzle-orm/sqlite-core';
 
-export const filterLists = sqliteTable('filter_lists', {
+export const recordSets = sqliteTable('record_sets', {
 	id: integer('id').primaryKey({ autoIncrement: true }),
 	slug: text('slug').notNull().unique(),
-	position: integer('position').notNull().default(0)
+	position: integer('position').notNull().default(0),
+	updatedAt: integer('updated_at').notNull().default(0)
 });
 
-export const dnsRecords = sqliteTable('dns_records', {
+export const records = sqliteTable('records', {
 	id: integer('id').primaryKey({ autoIncrement: true }),
-	listId: integer('list_id')
+	setId: integer('set_id')
 		.notNull()
-		.references(() => filterLists.id),
+		.references(() => recordSets.id),
 	name: text('name').notNull(),
 	type: text('type').notNull(),
 	value: text('value').notNull()
@@ -20,7 +21,8 @@ export const sites = sqliteTable('sites', {
 	id: integer('id').primaryKey({ autoIncrement: true }),
 	slug: text('slug').notNull().unique(),
 	description: text('description').notNull().default(''),
-	position: integer('position').notNull().default(0)
+	position: integer('position').notNull().default(0),
+	updatedAt: integer('updated_at').notNull().default(0)
 });
 
 export const apiKeys = sqliteTable('api_keys', {
@@ -31,15 +33,15 @@ export const apiKeys = sqliteTable('api_keys', {
 	lastUsedAt: integer('last_used_at')
 });
 
-export const siteLists = sqliteTable(
-	'site_lists',
+export const siteSets = sqliteTable(
+	'site_sets',
 	{
 		siteId: integer('site_id')
 			.notNull()
 			.references(() => sites.id),
-		listId: integer('list_id')
+		setId: integer('set_id')
 			.notNull()
-			.references(() => filterLists.id)
+			.references(() => recordSets.id)
 	},
-	(t) => ({ pk: primaryKey({ columns: [t.siteId, t.listId] }) })
+	(t) => [primaryKey({ columns: [t.siteId, t.setId] })]
 );
