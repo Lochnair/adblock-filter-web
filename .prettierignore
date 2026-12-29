@@ -5,7 +5,6 @@ yarn.lock
 bun.lock
 bun.lockb
 node_modules
-.svelte-kit
-build
-.output
-.wrangler
+dist
+.bunny
+src/views/assets.generated.ts
